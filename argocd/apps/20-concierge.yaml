@@ -1,19 +1,23 @@
-# Application Argo CD "concierge" : l'IA métier (Ollama, Qdrant, rag-service).
-# Même namespace que staybook : les services doivent se voir par leur nom DNS.
+# Le concierge IA, partagé : un seul Ollama pour dev et prod, dans son propre namespace.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: concierge
   namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io   # supprimer l'Application supprime aussi ses ressources
 spec:
-  project: default
+  project: platform
   source:
     repoURL: https://github.com/bouraissiayoub/staybook-gitops.git   # À COMPLÉTER
     targetRevision: HEAD
-    path: apps/concierge
+    path: base/concierge
   destination:
     server: https://kubernetes.default.svc
-    namespace: staybook
+    namespace: concierge
   syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
     syncOptions:
       - CreateNamespace=true
