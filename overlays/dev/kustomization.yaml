@@ -9,4 +9,4 @@ resources:
 images:
 - name: staybook-front
   newName: ghcr.io/bouraissiayoub/staybook-front
-  newTag: sha-185ceaf
+  newTag: sha-1e2f7f0
