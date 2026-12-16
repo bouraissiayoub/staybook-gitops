@@ -1,0 +1,37 @@
+# Règle 1 — Une image doit porter un tag explicite, et ce tag ne peut pas être « latest ».
+# « latest » ne dit pas quelle version tourne : ni rollback, ni audit, ni scan reproductible.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/title: Interdire le tag latest
+    policies.kyverno.io/category: Bonnes pratiques
+    policies.kyverno.io/severity: medium
+spec:
+  validationActions: [Audit]          # Audit : on mesure. Deny : on bloque. (partie 3.5)
+  evaluation:
+    background:
+      enabled: true                   # évaluer aussi ce qui tourne déjà, pas seulement ce qui arrive
+  matchConstraints:
+    namespaceSelector:                # seulement les namespaces StayBook
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [staybook-dev, staybook-prod]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: conteneurs
+      expression: >-
+        object.spec.containers + object.spec.?initContainers.orValue([])
+  validations:
+    - expression: >-
+        variables.conteneurs.all(c, c.image.contains(':') || c.image.contains('@'))
+      message: "Chaque image doit porter un tag explicite (ou un digest)."
+    - expression: >-
+        variables.conteneurs.all(c, !c.image.endsWith(':latest'))
+      message: "Le tag « latest » est interdit : donnez une version précise."

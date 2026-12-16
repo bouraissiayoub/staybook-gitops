@@ -1,0 +1,56 @@
+# Règle 5 — En prod, l'image du front doit avoir été signée par VOTRE pipeline, et par lui seul.
+# Kyverno vérifie la signature cosign « sans clé » : l'identité du signataire est le workflow GitHub
+# Actions lui-même (certificat délivré par Sigstore, inscrit dans le journal public Rekor).
+# À activer en partie 5.3 : git mv policies-extra/verify-front-signature.yaml policies/
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-front-signature
+  annotations:
+    policies.kyverno.io/title: Vérifier la signature de l'image du front
+    policies.kyverno.io/category: Chaîne d'approvisionnement logicielle
+    policies.kyverno.io/severity: high
+spec:
+  validationActions: [Deny]
+  webhookConfiguration:
+    timeoutSeconds: 30                # la vérification interroge le registre et Sigstore
+  evaluation:
+    background:
+      enabled: false
+  validationConfigurations:
+    mutateDigest: false               # ne pas réécrire l'image (tag → empreinte) : Argo CD y verrait un écart avec Git
+    verifyDigest: false
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [staybook-prod]     # la prod seulement
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchImageReferences:               # les images concernées (login en minuscules, comme sur ghcr.io)
+    - glob: "ghcr.io/<votre-login-en-minuscules>/staybook-front*"   # À COMPLÉTER
+  attestors:
+    - name: pipeline
+      cosign:
+        keyless:
+          identities:
+            - issuer: https://token.actions.githubusercontent.com
+              # le workflow autorisé à signer : ce dépôt, ce fichier, cette branche. À COMPLÉTER
+              subject: https://github.com/<VOTRE-LOGIN>/staybook-src/.github/workflows/front.yml@refs/heads/main
+        ctlog:
+          url: https://rekor.sigstore.dev
+  validations:
+    # 1. le conteneur « front » ne peut venir que de VOTRE registre (sinon il suffirait de changer de registre
+    #    pour échapper à la vérification). À COMPLÉTER
+    - expression: >-
+        object.spec.containers.filter(c, c.name == 'front').all(c,
+          c.image.startsWith('ghcr.io/<votre-login-en-minuscules>/staybook-front'))
+      message: "En prod, le front doit venir de ghcr.io/<votre-login>/staybook-front."
+    # 2. ... et chaque image de ce registre doit porter la signature du pipeline
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.pipeline])).all(n, n > 0)
+      message: "Image du front non signée par le pipeline front.yml de staybook-src : refusée en prod."

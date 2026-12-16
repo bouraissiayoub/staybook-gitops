@@ -1,0 +1,43 @@
+# Règle 3 — Aucun conteneur ne tourne en root, ni ne peut le redevenir.
+# Un processus root dans un conteneur est root sur le noyau du nœud : une évasion devient une prise du nœud.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-run-as-nonroot
+  annotations:
+    policies.kyverno.io/title: Interdire root et l'élévation de privilèges
+    policies.kyverno.io/category: Pod Security Standards (restricted)
+    policies.kyverno.io/severity: high
+spec:
+  autogen:
+    podControllers:
+      controllers: []                 # règle vérifiée sur les pods seulement : c'est sur le pod que la
+                                      # plateforme pose ces réglages (règle 4), pas dans vos Deployments
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [staybook-dev, staybook-prod]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  variables:
+    - name: podNonRoot      # runAsNonRoot posé au niveau du pod : vaut pour tous ses conteneurs
+      expression: >-
+        object.spec.?securityContext.?runAsNonRoot.orValue(false)
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          c.?securityContext.?runAsNonRoot.orValue(variables.podNonRoot) == true)
+      message: "runAsNonRoot: true est obligatoire (au niveau du pod ou de chaque conteneur)."
+    - expression: >-
+        object.spec.containers.all(c,
+          c.?securityContext.?allowPrivilegeEscalation.orValue(true) == false)
+      message: "allowPrivilegeEscalation: false est obligatoire sur chaque conteneur."

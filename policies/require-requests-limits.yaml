@@ -1,0 +1,36 @@
+# Règle 2 — Chaque conteneur déclare ce qu'il demande (requests) et ce qu'il ne dépassera pas (limite mémoire).
+# Sans requests, le scheduler place les pods à l'aveugle ; sans limite, une fuite mémoire emporte le nœud.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-requests-limits
+  annotations:
+    policies.kyverno.io/title: Exiger requests et limite mémoire
+    policies.kyverno.io/category: Bonnes pratiques
+    policies.kyverno.io/severity: medium
+spec:
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [staybook-dev, staybook-prod]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: >-
+        object.spec.containers.all(c,
+          has(c.resources) && has(c.resources.requests) &&
+          'cpu' in c.resources.requests && 'memory' in c.resources.requests)
+      message: "Chaque conteneur doit déclarer resources.requests.cpu et resources.requests.memory."
+    - expression: >-
+        object.spec.containers.all(c,
+          has(c.resources) && has(c.resources.limits) && 'memory' in c.resources.limits)
+      message: "Chaque conteneur doit déclarer resources.limits.memory."

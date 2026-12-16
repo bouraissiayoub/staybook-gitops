@@ -1,0 +1,31 @@
+# Les règles d'admission du cluster : tout fichier YAML déposé dans policies/ est appliqué.
+# Les règles sont dans Git, relues par pull request, déployées par Argo CD : « policy as code ».
+# À activer en partie 3.3 : git mv argocd/apps-extra/41-policies.yaml argocd/apps/
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: policies
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: platform
+  source:
+    repoURL: https://github.com/bouraissiayoub/staybook-gitops.git   # À COMPLÉTER
+    targetRevision: HEAD
+    path: policies
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - SkipDryRunOnMissingResource=true   # les CRD des règles n'existent qu'une fois Kyverno installé
+    retry:                                 # ... donc on réessaie tant que Kyverno n'est pas prêt
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 3m

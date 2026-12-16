@@ -1,0 +1,37 @@
+# Kyverno : le contrôleur d'admission qui applique les règles du dossier policies/.
+# Installé par Argo CD depuis son chart Helm, comme Sealed Secrets au TP 2.
+# À activer en partie 3.2 : git mv argocd/apps-extra/40-kyverno.yaml argocd/apps/
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+    # le chart de Kyverno contient des « hooks » de désinstallation (retirer ses webhooks avant de partir) :
+    # Argo CD ajoute ces deux finalizers pour les exécuter. On les déclare ici pour que root reste Synced.
+    - pre-delete-finalizer.argocd.argoproj.io
+    - pre-delete-finalizer.argocd.argoproj.io/cleanup
+spec:
+  project: platform
+  source:
+    repoURL: https://kyverno.github.io/kyverno
+    chart: kyverno
+    targetRevision: 3.10.0            # version du chart (Kyverno v1.20.0)
+    helm:
+      valuesObject:
+        config:
+          preserve: false             # pas de hook Helm « post-delete » : Argo CD gère le cycle de vie
+        upgrade:
+          legacyPolicyCheck:
+            enabled: false            # contrôle de migration inutile sur une installation neuve
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kyverno
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true          # les CRD de Kyverno sont trop volumineuses pour un apply classique

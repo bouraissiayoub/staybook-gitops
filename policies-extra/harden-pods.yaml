@@ -1,0 +1,47 @@
+# Règle 4 — La plateforme durcit les pods à votre place (mutation, à l'admission).
+# Chaque pod créé dans un namespace StayBook reçoit automatiquement les réglages de sécurité
+# que la règle 3 exige : personne n'a à les écrire dans ses manifests.
+# À activer en partie 3.4 : git mv policies-extra/harden-pods.yaml policies/
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: harden-pods
+  annotations:
+    policies.kyverno.io/title: Durcir les pods par défaut
+    policies.kyverno.io/category: Pod Security Standards (restricted)
+spec:
+  autogen:
+    podControllers:
+      controllers: []                 # on ne modifie QUE les pods, jamais les Deployments :
+                                      # Argo CD compare les Deployments à Git, il ne doit voir aucun écart
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: In
+          values: [staybook-dev, staybook-prod]
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{
+            spec: Object.spec{
+              securityContext: Object.spec.securityContext{
+                runAsNonRoot: true,
+                seccompProfile: Object.spec.securityContext.seccompProfile{
+                  type: "RuntimeDefault"
+                }
+              },
+              containers: object.spec.containers.map(c, Object.spec.containers{
+                name: c.name,
+                securityContext: Object.spec.containers.securityContext{
+                  allowPrivilegeEscalation: false
+                }
+              })
+            }
+          }
