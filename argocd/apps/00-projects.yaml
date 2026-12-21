@@ -47,11 +47,14 @@ spec:
   sourceRepos:
     - https://github.com/bouraissiayoub/staybook-gitops.git   # À COMPLÉTER
     - https://bitnami.github.io/sealed-secrets
+    - https://kyverno.github.io/kyverno
   destinations:
     - server: https://kubernetes.default.svc
       namespace: concierge
     - server: https://kubernetes.default.svc
       namespace: kube-system
+    - server: https://kubernetes.default.svc
+      namespace: kyverno
   clusterResourceWhitelist:          # Sealed Secrets installe une CRD et un ClusterRole
     - group: "*"
       kind: "*"
