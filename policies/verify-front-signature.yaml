@@ -32,7 +32,7 @@ spec:
         operations: [CREATE, UPDATE]
         resources: [pods]
   matchImageReferences:               # les images concernées (login en minuscules, comme sur ghcr.io)
-    - glob: "ghcr.io/<votre-login-en-minuscules>/staybook-front*"   # À COMPLÉTER
+    - glob: "ghcr.io/bouraissiayoub/staybook-front*"   # À COMPLÉTER
   attestors:
     - name: pipeline
       cosign:
@@ -40,7 +40,7 @@ spec:
           identities:
             - issuer: https://token.actions.githubusercontent.com
               # le workflow autorisé à signer : ce dépôt, ce fichier, cette branche. À COMPLÉTER
-              subject: https://github.com/<VOTRE-LOGIN>/staybook-src/.github/workflows/front.yml@refs/heads/main
+              subject: https://github.com/bouraissiayoub/staybook-src/.github/workflows/front.yml@refs/heads/main
         ctlog:
           url: https://rekor.sigstore.dev
   validations:
@@ -48,8 +48,8 @@ spec:
     #    pour échapper à la vérification). À COMPLÉTER
     - expression: >-
         object.spec.containers.filter(c, c.name == 'front').all(c,
-          c.image.startsWith('ghcr.io/<votre-login-en-minuscules>/staybook-front'))
-      message: "En prod, le front doit venir de ghcr.io/<votre-login>/staybook-front."
+          c.image.startsWith('ghcr.io/bouraissiayoub/staybook-front'))
+      message: "En prod, le front doit venir de ghcr.io/bouraissiayoub/staybook-front."
     # 2. ... et chaque image de ce registre doit porter la signature du pipeline
     - expression: >-
         images.containers.map(image, verifyImageSignatures(image, [attestors.pipeline])).all(n, n > 0)
