@@ -13,7 +13,7 @@ spec:
     podControllers:
       controllers: []                 # règle vérifiée sur les pods seulement : c'est sur le pod que la
                                       # plateforme pose ces réglages (règle 4), pas dans vos Deployments
-  validationActions: [Audit]
+  validationActions: [Deny]
   evaluation:
     background:
       enabled: true

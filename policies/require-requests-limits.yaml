@@ -9,7 +9,7 @@ metadata:
     policies.kyverno.io/category: Bonnes pratiques
     policies.kyverno.io/severity: medium
 spec:
-  validationActions: [Audit]
+  validationActions: [Deny]
   evaluation:
     background:
       enabled: true

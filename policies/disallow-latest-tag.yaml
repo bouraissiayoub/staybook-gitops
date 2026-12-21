@@ -9,7 +9,7 @@ metadata:
     policies.kyverno.io/category: Bonnes pratiques
     policies.kyverno.io/severity: medium
 spec:
-  validationActions: [Audit]          # Audit : on mesure. Deny : on bloque. (partie 3.5)
+  validationActions: [Deny]          # Audit : on mesure. Deny : on bloque. (partie 3.5)
   evaluation:
     background:
       enabled: true                   # évaluer aussi ce qui tourne déjà, pas seulement ce qui arrive
