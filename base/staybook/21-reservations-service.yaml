@@ -30,7 +30,7 @@ spec:
     spec:
       containers:
         - name: reservations-service
-          image: staybook-reservations-service:v1
+          image: staybook-reservations-service:v2   # TP 3 : image durcie (non-root, Node 24)
           ports:
             - containerPort: 3002
           env:

@@ -57,9 +57,16 @@ spec:
       labels:
         app: postgres-reservations
     spec:
+      securityContext:            # TP 3 : PostgreSQL démarre directement sous l'utilisateur postgres (UID 70 dans l'image alpine)
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
       containers:
         - name: postgres
           image: postgres:16-alpine
+          env:
+            - name: PGDATA        # TP 3 : sous-dossier du volume, que l'utilisateur postgres peut créer lui-même
+              value: /var/lib/postgresql/data/pgdata
           envFrom:
             - secretRef:
                 name: postgres-reservations
@@ -70,6 +77,12 @@ spec:
               command: ["pg_isready", "-U", "reservations", "-d", "reservations"]
             initialDelaySeconds: 5
             periodSeconds: 5
+          resources:              # TP 3 : exigé par la règle require-requests-limits
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data

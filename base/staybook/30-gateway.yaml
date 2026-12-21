@@ -30,7 +30,7 @@ spec:
     spec:
       containers:
         - name: gateway
-          image: staybook-gateway:v1
+          image: staybook-gateway:v2   # TP 3 : image durcie (non-root, Node 24)
           ports:
             - containerPort: 3000
           env:

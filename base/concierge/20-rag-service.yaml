@@ -38,7 +38,7 @@ spec:
           command: ["sh", "-c", "until wget -qO- http://qdrant:6333/readyz >/dev/null 2>&1; do echo 'qdrant pas prêt'; sleep 3; done"]
       containers:
         - name: rag-service
-          image: staybook-rag-service:v1
+          image: staybook-rag-service:v2   # TP 3 : image durcie (non-root, Node 24)
           ports:
             - containerPort: 3003
           env:
