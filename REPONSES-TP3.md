@@ -95,3 +95,41 @@ Réponse : Il impose : qui a décidé, pourquoi, et une date d'expiration. La da
 **Q19.** État de l'Application `kyverno`, les deux conditions, qui refuse, et pourquoi c'est une bonne nouvelle.
 
 Réponse : L'Application kyverno est en Sync Status Unknown et Health Unknown : elle n'est pas installée. Les deux conditions (InvalidSpecError) : « application destination server ... and namespace 'kyverno' do not match any of the allowed destinations in project 'platform' » et « application repo https://kyverno.github.io/kyverno is not permitted in project 'platform' ». C'est l'AppProject `platform` qui refuse. C'est une bonne nouvelle : un outil qui aura tous les droits sur l'admission ne peut pas être ajouté en silence, il faut une modification explicite, relue dans Git.
+
+**Q20.** Pourquoi `ServerSideApply=true` ? Combien de contrôleurs Kyverno, que fait chacun ? Que se passe-t-il si ses pods sont arrêtés ?
+
+Réponse : `ServerSideApply=true` car les CRD de Kyverno sont trop grosses pour un apply classique (comme pour Argo CD avec `--server-side`). Kyverno installe 4 contrôleurs : admission (reçoit chaque création d'objet et applique les règles), background (applique les règles aux objets déjà existants), cleanup (supprime des objets selon des règles) et reports (écrit les rapports de conformité). Si ses pods sont arrêtés, ça dépend de `failurePolicy` : avec `Fail`, l'API refuse les créations concernées par les règles (le cluster est bloqué) ; avec `Ignore`, les objets passent sans contrôle.
+
+## 3.3 - Mesurer avant d'interdire : le mode Audit
+
+**Q21.** Dans une règle : objets visés, namespaces, vérification, action en cas d'échec, langage. Pourquoi `kube-system`, `argocd` et `concierge` ne sont pas concernés ?
+
+Réponse : Dans `disallow-latest-tag` : `matchConstraints` vise les pods (CREATE et UPDATE), dans les namespaces `staybook-dev` et `staybook-prod` ; `validations` vérifie que l'image a un tag explicite et que ce tag n'est pas `latest` ; `validationActions: [Audit]` note la violation sans bloquer. Les expressions sont écrites en CEL (Common Expression Language). `kube-system`, `argocd` et `concierge` ne sont pas dans le `namespaceSelector`. C'est défendable pour kube-system et argocd (ce sont des composants système qu'on ne maîtrise pas et qu'on ne veut pas casser), mais pour `concierge` (notre appli) on pourrait aussi appliquer les règles.
+
+**Q22.** D'après les rapports : quelles règles échouent, sur quels objets, en dev et en prod ? À quoi sert le mode Audit ? Pourquoi ne pas commencer par le mode bloquant ?
+
+Réponse : En dev, `require-run-as-nonroot` échoue 6 fois (les 6 pods, pas de securityContext) et `require-requests-limits` 4 fois (les 2 pods postgres et les 2 StatefulSets). En prod : `require-run-as-nonroot` 10 fois (10 pods avec 2 réplicas) et `require-requests-limits` 4 fois. `disallow-latest-tag` n'échoue jamais. Le mode Audit sert à mesurer ce qui violerait les règles sans rien casser ni redémarrer. Une entreprise ne commence pas par le bloquant car cela aurait refusé des déploiements existants et créé une panne avant même de savoir ce que les règles touchent.
+
+**Q23.** Pourquoi les rapports parlent aussi de Deployment et StatefulSet ? Intérêt de vérifier le Deployment plutôt que le pod ?
+
+Réponse : Kyverno a une fonction « autogen » : à partir d'une règle écrite pour les pods, il génère automatiquement la même règle pour les contrôleurs qui créent des pods (Deployment, StatefulSet...). Vérifier le Deployment est mieux que d'attendre le pod : l'erreur est vue tout de suite, quand on déploie, au lieu d'avoir un Deployment qui semble correct mais dont les pods sont refusés ensuite.
+
+## 3.4 - La plateforme durcit pour vous
+
+**Q24.** Le nouveau pod ne démarre pas : message, qui refuse, comparaison du securityContext, le site répond-il ?
+
+Réponse : Le message : « Error: container has runAsNonRoot and image will run as root (pod: gateway-77bb98d5b-w2s45_staybook-dev, container: gateway) » (CreateContainerConfigError). C'est le kubelet qui refuse, pas Kyverno ni Argo CD : Kyverno a ajouté `runAsNonRoot: true`, et le kubelet a vu que l'image tourne en root. Le pod a un securityContext (runAsNonRoot, seccompProfile RuntimeDefault, allowPrivilegeEscalation false) alors que le Deployment a `securityContext: {}` : c'est Kyverno qui l'a ajouté, dans le pod, à l'admission, pas dans Git. Le site répond encore (200), car l'ancien pod reste prêt tant que le nouveau ne l'est pas.
+
+**Q25.** La plateforme peut-elle faire fonctionner votre image sans root ? À qui revient ce travail ?
+
+Réponse : Non : la plateforme peut imposer « pas de root », mais elle ne peut pas changer le contenu de l'image (l'utilisateur, le port, les droits sur les fichiers). Ce travail revient aux développeurs : écrire des images qui tournent sans root (comme pour le front : `USER 101`, port 8080). Partage : la plateforme définit et applique les règles (Kyverno, mutation, contrôles) ; les développeurs livrent des images conformes.
+
+## 3.5 - Des images qui tournent sans root
+
+**Q26.** Pourquoi le push dans staybook-src n'a déclenché aucun pipeline ? Les images v2 sans scan, est-ce satisfaisant ? Que faut-il ajouter ?
+
+Réponse : Le workflow `front.yml` ne se lance que si le push touche `front/**`, `.trivyignore` ou le workflow lui-même (bloc `on: push: paths`). Mes changements sont dans gateway/, hotels-service/, reservations-service/ et rag-service/, donc aucun pipeline. Les images v2 ont été construites sur ma machine, sans scan, sans SBOM et sans signature : ce n'est pas satisfaisant. Il faudrait ajouter pour ces 4 services le même traitement que le front : un workflow (par exemple avec une matrice de services) qui scanne le Dockerfile et l'image avec la barrière, publie, fait le SBOM et signe.
+
+**Q27.** Dans le manifest PostgreSQL : `runAsUser: 70`, `PGDATA`, `resources`. Que sont devenues les réservations ? Que faire sur une vraie base ?
+
+Réponse : `runAsUser: 70` (avec runAsGroup et fsGroup) fait démarrer PostgreSQL sous l'utilisateur postgres de l'image, pas en root. `PGDATA` met les données dans un sous-dossier du volume que l'utilisateur postgres peut créer lui-même. `resources` (requests et limits) est exigé par la règle `require-requests-limits`. Comme PostgreSQL repart avec un nouveau répertoire de données, les réservations créées avant ne sont plus visibles : les anciens fichiers restent dans le volume mais la base repart vide. Sur une vraie base, il faudrait faire une sauvegarde (pg_dump) avant, puis migrer ou restaurer les données dans le nouveau dossier, et tester avant de basculer.
