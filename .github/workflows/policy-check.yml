@@ -1,0 +1,51 @@
+# Contrôle du dépôt GitOps AVANT le cluster : à chaque pull request (et à chaque push sur main),
+#   1. rendre les deux environnements avec Kustomize (un YAML cassé s'arrête ici) ;
+#   2. leur appliquer les MÊMES règles Kyverno que le cluster, hors ligne ;
+#   3. scanner les manifests avec Trivy (mauvaises configurations).
+# Une promotion en prod qui viole une règle est refusée dans la pull request, pas à 3 h du matin.
+name: policy-check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Rendu Kustomize, règles Kyverno, scan Trivy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+
+      - name: Rendre dev et prod
+        run: |
+          mkdir -p rendu
+          for env in dev prod; do
+            kubectl kustomize "overlays/$env" > "rendu/$env.yaml"
+            echo "overlays/$env : $(grep -c '^kind:' "rendu/$env.yaml") objets"
+          done
+
+      - name: Règles Kyverno (les mêmes que dans le cluster)
+        run: |
+          # la vérification de signature (ImageValidatingPolicy) a besoin du registre et épingle les empreintes :
+          # elle reste le travail du cluster. Ici, on rejoue les règles de validation et de mutation.
+          mkdir -p regles
+          cp $(grep -L 'kind: ImageValidatingPolicy' policies/*.yaml) regles/
+          for env in dev prod; do
+            echo "::group::Kyverno — $env"
+            docker run --rm -v "$PWD/regles:/regles:ro" -v "$PWD/rendu:/rendu:ro" \
+              ghcr.io/kyverno/kyverno-cli:v1.20.0 \
+              apply /regles --resource "/rendu/$env.yaml" --remove-color
+            echo "::endgroup::"
+          done
+
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567   # v0.3.1
+        with:
+          version: v0.77.0
+
+      - name: Trivy — mauvaises configurations (informatif)
+        run: trivy config --severity HIGH,CRITICAL rendu/
