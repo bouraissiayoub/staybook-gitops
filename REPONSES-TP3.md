@@ -159,3 +159,25 @@ Réponse : Le contrôle affiche : « policy disallow-latest-tag -> resource stay
 **Q32.** Le contrôle est rouge mais Merge reste cliquable. Quel réglage GitHub le rend bloquant ? Que faut-il activer sur main pour qu'aucun changement n'arrive en prod sans relecture ni contrôle ?
 
 Réponse : Le réglage est la branch protection (Settings > Branches) sur `main`, avec « Require status checks to pass before merging » et le contrôle `policy-check` choisi comme check obligatoire : le bouton Merge est alors bloqué tant qu'il est rouge. Pour qu'aucun changement n'arrive en prod sans relecture ni contrôle, il faudrait activer sur main : une pull request obligatoire (pas de push direct), au moins 1 approbation d'une autre personne (+ CODEOWNERS pour la prod), le check `policy-check` obligatoire et la branche à jour avant de fusionner, la règle aussi pour les admins (« include administrators »), l'interdiction du force-push et de la suppression de la branche, et si possible des commits signés. Ainsi Git garde aussi l'historique (qui a changé quoi, quand), ce qui sert pour un audit.
+
+## Partie 5 - Signature et vérification
+
+**Q33.** Que renvoient les deux commandes cosign ? Qu'est-ce qui est vérifié exactement ? Pourquoi une signature « par n'importe qui » ne vaudrait rien ?
+
+Réponse : La 1re commande réussit : cosign vérifie les claims, la présence dans le journal de transparence et le certificat de signature, et affiche l'image avec son digest `sha256:e4e51399...`. La 2e (avec `attaquant`) échoue : « no matching attestations: failed to verify certificate identity... expected SAN value https://github.com/attaquant/... got https://github.com/bouraissiayoub/staybook-src/.github/workflows/front.yml@refs/heads/main ». Donc ce qui est vérifié, ce n'est pas seulement que l'image est signée, mais **par qui** : le certificat dit que c'est le workflow front.yml de mon dépôt, sur main. Une signature « par n'importe qui » ne vaut rien, car un attaquant peut aussi signer son image malveillante : elle serait signée, mais pas par mon pipeline.
+
+**Q34.** `id-token: write` et `cosign sign ... @digest` : à quoi sert la permission ? Pourquoi signer le digest et pas le tag ? Où est la clé privée et qui la protège ?
+
+Réponse : `id-token: write` (ligne 56 de front.yml) permet au workflow de demander à GitHub un jeton d'identité temporaire (OIDC), avec lequel il prouve à Sigstore « je suis ce workflow » pour obtenir un certificat de 10 minutes. On signe le digest (`sha256:...`, ligne 133) et pas le tag, car un tag peut être déplacé vers une autre image après coup, alors que le digest est l'empreinte exacte du contenu : la signature est attachée à cette image-là. Il n'y a pas de clé privée à protéger : la signature est « sans clé », la clé est créée pour la signature puis jetée, et l'identité vient de GitHub. Ce qu'il faut protéger, c'est le workflow et la branche main (qui peut modifier front.yml et pousser sur main).
+
+## 5.2 - La règle : en prod, seulement ce que le pipeline a signé
+
+**Q35.** La règle contient deux validations. Que vérifie chacune ? Que pourrait faire un attaquant sans la première ? Pourquoi seulement staybook-prod ?
+
+Réponse : La 1re validation vérifie que le conteneur `front` vient bien de mon registre (`ghcr.io/bouraissiayoub/staybook-front...`). La 2e vérifie que chaque image de ce registre porte la signature du pipeline front.yml de staybook-src (sur main). Sans la 1re, un attaquant pourrait mettre une image d'un autre registre (par exemple `evil.io/front`) : la règle ne vise que mon registre, donc elle ne vérifierait jamais sa signature et l'image passerait. Elle ne vise que staybook-prod car c'est là que l'on veut la preuve d'origine : en dev on teste des images locales ou non signées. Le front signé (`sha-fb3b5f7`) a été accepté : le rollout en prod a réussi.
+
+## 5.3 - Trois tentatives
+
+**Q36.** Pour chaque tentative : acceptée ou refusée, par quelle validation, quel message ? Le rollback vers v1 du TP 2 est-il encore possible ? Vers quoi peut-on revenir, et pourquoi c'est une garantie ?
+
+Réponse : 1) `staybook-front:v1` en prod : refusée par la validation 1 : « En prod, le front doit venir de ghcr.io/bouraissiayoub/staybook-front. » 2) `ghcr.io/bouraissiayoub/staybook-front:sha-185ceaf` (d'avant la signature) en prod : refusée par la validation 2 : « Image du front non signée par le pipeline front.yml de staybook-src : refusée en prod. » (détail : no signatures found). 3) `staybook-front:v2` en dev : acceptée (« image updated (server dry run) »), car la règle ne vise que staybook-prod. Le rollback vers v1 n'est plus possible en prod : v1 est une image locale non signée. On peut revenir seulement vers une version signée par le pipeline (par exemple `sha-fb3b5f7`, via un `git revert` du commit de promotion). C'est une garantie plus qu'une contrainte : quoi qu'il arrive (même un rollback à 3 h du matin), il ne peut tourner en prod que du code qui a passé la CI et porté la signature.
