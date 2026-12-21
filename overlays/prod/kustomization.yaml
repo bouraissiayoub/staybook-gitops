@@ -8,7 +8,7 @@ resources:
 images:
   - name: staybook-front
     newName: ghcr.io/bouraissiayoub/staybook-front
-    newTag: sha-fb3b5f7
+    newTag: sha-b08c259
 patches:
   - path: front-nodeport.yaml
     target:
