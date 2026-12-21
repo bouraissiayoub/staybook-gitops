@@ -10,7 +10,7 @@ spec:
     app: front
   ports:
     - port: 80
-      targetPort: 80
+      targetPort: 8080        # TP 3 : nginx non-root écoute sur 8080 ; le Service reste sur 80
       nodePort: 30081
 ---
 apiVersion: apps/v1
@@ -33,11 +33,11 @@ spec:
         - name: front
           image: staybook-front:v1
           ports:
-            - containerPort: 80
+            - containerPort: 8080
           readinessProbe:
             httpGet:
               path: /
-              port: 80
+              port: 8080
             initialDelaySeconds: 3
             periodSeconds: 5
           resources:
