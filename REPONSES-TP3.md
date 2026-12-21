@@ -181,3 +181,15 @@ Réponse : La 1re validation vérifie que le conteneur `front` vient bien de mon
 **Q36.** Pour chaque tentative : acceptée ou refusée, par quelle validation, quel message ? Le rollback vers v1 du TP 2 est-il encore possible ? Vers quoi peut-on revenir, et pourquoi c'est une garantie ?
 
 Réponse : 1) `staybook-front:v1` en prod : refusée par la validation 1 : « En prod, le front doit venir de ghcr.io/bouraissiayoub/staybook-front. » 2) `ghcr.io/bouraissiayoub/staybook-front:sha-185ceaf` (d'avant la signature) en prod : refusée par la validation 2 : « Image du front non signée par le pipeline front.yml de staybook-src : refusée en prod. » (détail : no signatures found). 3) `staybook-front:v2` en dev : acceptée (« image updated (server dry run) »), car la règle ne vise que staybook-prod. Le rollback vers v1 n'est plus possible en prod : v1 est une image locale non signée. On peut revenir seulement vers une version signée par le pipeline (par exemple `sha-fb3b5f7`, via un `git revert` du commit de promotion). C'est une garantie plus qu'une contrainte : quoi qu'il arrive (même un rollback à 3 h du matin), il ne peut tourner en prod que du code qui a passé la CI et porté la signature.
+
+## Livraison de bout en bout
+
+**Q37.** Entre mon `git push` et le nouveau titre sur localhost:8082, listez les contrôles de sécurité traversés, dans l'ordre, avec où ils s'exécutent et ce qu'ils arrêtent.
+
+Réponse : J'ai changé le titre en « StayBook v3 — sécurisé », poussé dans staybook-src, le pipeline est passé au vert, puis j'ai promu en prod par pull request (policy-check vert) : le site affiche v3 et les pods front ont été recréés. Les contrôles, dans l'ordre :
+1. **CI des sources**, job securite-code : Trivy cherche les secrets et les failles des dépendances ; il arrête un mot de passe commité ou une librairie vulnérable.
+2. **CI des sources**, build puis scan de l'image (barrière) : il arrête une image avec des failles HIGH/CRITICAL avant le push.
+3. **CI des sources**, push, SBOM et signature cosign : ce n'est pas une barrière, mais cela crée la preuve d'origine de l'image.
+4. **CI du dépôt GitOps**, `policy-check` sur la pull request : Kustomize + règles Kyverno hors ligne + Trivy config ; il arrête un manifest qui viole une règle (latest, root, sans limites) avant le merge.
+5. **Relecture** de la pull request par une personne (pas obligatoire chez moi : pas de branch protection).
+6. **Cluster**, admission Kyverno : règles Deny (tag latest, requests/limits, non-root), mutation harden-pods, et en prod la vérification de signature de l'image ; le kubelet refuse aussi une image qui tourne en root.
