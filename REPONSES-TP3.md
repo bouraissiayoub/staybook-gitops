@@ -89,3 +89,9 @@ Réponse : C'est suffisant car seul le trajet Service vers pod change : les clie
 **Q18.** Le fichier `.trivyignore`.
 
 Réponse : Il impose : qui a décidé, pourquoi, et une date d'expiration. La date oblige à revoir la décision : après, Trivy signale de nouveau et la CI redevient rouge. Seule l'équipe sécurité ou le responsable devrait le modifier (CODEOWNERS et protection de branche, comme au TP 2). Ignorer = faire taire l'alerte ; accepter un risque = une décision écrite d'un responsable qui assume.
+
+## Partie 3 - Kyverno, des règles dans Git
+
+**Q19.** État de l'Application `kyverno`, les deux conditions, qui refuse, et pourquoi c'est une bonne nouvelle.
+
+Réponse : L'Application kyverno est en Sync Status Unknown et Health Unknown : elle n'est pas installée. Les deux conditions (InvalidSpecError) : « application destination server ... and namespace 'kyverno' do not match any of the allowed destinations in project 'platform' » et « application repo https://kyverno.github.io/kyverno is not permitted in project 'platform' ». C'est l'AppProject `platform` qui refuse. C'est une bonne nouvelle : un outil qui aura tous les droits sur l'admission ne peut pas être ajouté en silence, il faut une modification explicite, relue dans Git.
