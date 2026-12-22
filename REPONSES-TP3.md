@@ -193,3 +193,9 @@ Réponse : J'ai changé le titre en « StayBook v3 — sécurisé », poussé da
 4. **CI du dépôt GitOps**, `policy-check` sur la pull request : Kustomize + règles Kyverno hors ligne + Trivy config ; il arrête un manifest qui viole une règle (latest, root, sans limites) avant le merge.
 5. **Relecture** de la pull request par une personne (pas obligatoire chez moi : pas de branch protection).
 6. **Cluster**, admission Kyverno : règles Deny (tag latest, requests/limits, non-root), mutation harden-pods, et en prod la vérification de signature de l'image ; le kubelet refuse aussi une image qui tourne en root.
+
+## 6.1 - Dependabot
+
+**Q38.** Les deux écosystèmes surveillés ? Que propose une pull request de Dependabot dans le diff ? Sait-il si la nouvelle version corrige une faille ? Qui le vérifie ?
+
+Réponse : Les deux écosystèmes sont `docker` (l'image de base dans front/Dockerfile) et `github-actions` (les actions des workflows), vérifiés chaque semaine. Chez moi il a ouvert une PR (#1) : « bump github/codeql-action/upload-sarif from 4.39.5 to 4.39.7 ». Dans le diff, une seule ligne de front.yml change : le SHA épinglé de l'action et le commentaire de version. Rien pour docker. Avec `dependabot.yml`, il sait seulement qu'une version plus récente existe, pas qu'elle corrige une faille (les « security updates » sont une autre fonction de GitHub). C'est Trivy, dans le pipeline, qui le vérifie avec la barrière ; mais front.yml se lance sur un push sur main et pas sur les pull requests, donc ce contrôle a lieu après la fusion : il faut relire la PR avant.
